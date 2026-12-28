@@ -1,21 +1,18 @@
-"""Create in-app notifications and enqueue emails and mobile alerts for order events."""
+"""Create in-app notifications and queue emails and WhatsApp / SMS alerts for order events."""
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
 from typing import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.models import Notification, Order, User, UserRole
 from app.models.form_type import OrderFormType
 from app.models.notification import NotificationType
 from app.services.email import send_email
-from app.services.sms import send_sms
-from app.services.whatsapp import send_whatsapp
+from app.services.mobile_alerts import queue_alert
 
 logger = logging.getLogger(__name__)
 
@@ -75,30 +72,6 @@ def _send_emails_bg(recipients: list[User], subject: str, body_html: str) -> Non
         logger.exception("Email dispatch failed")
 
 
-def _dispatch_mobile_bg(send_fn: Callable[[list[str], str], None], numbers: list[str], body: str, label: str) -> None:
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            loop.create_task(asyncio.to_thread(send_fn, numbers, body))
-        else:  # pragma: no cover
-            loop.run_until_complete(asyncio.to_thread(send_fn, numbers, body))
-    except RuntimeError:
-        send_fn(numbers, body)
-    except Exception:  # pragma: no cover
-        logger.exception("%s dispatch failed", label)
-
-
-def _send_mobile_bg(recipients: list[User], body: str) -> None:
-    numbers = [u.mobile_number for u in recipients if u.mobile_number]
-    if not numbers:
-        return
-    settings = get_settings()
-    if settings.WHATSAPP_ENABLED:
-        _dispatch_mobile_bg(send_whatsapp, numbers, body, "WhatsApp")
-    elif settings.SMS_ENABLED:
-        _dispatch_mobile_bg(send_sms, numbers, body, "SMS")
-
-
 def fan_out_submitted(db: Session, order: Order) -> None:
     """Customer -> HO."""
     ho_users = _users_by_role(db, UserRole.HEAD_OFFICE)
@@ -114,10 +87,12 @@ def fan_out_submitted(db: Session, order: Order) -> None:
             f"<p>Please review and forward to admin.</p>"
         ),
     )
-    _send_mobile_bg(
-        recipients,
-        f"[AG Grow] New order #{order.id} from {order.customer.name} — "
-        f"{_order_summary(order, 'customer_qty')}. Please review.",
+    summary = _order_summary(order, "customer_qty")
+    queue_alert(
+        db, recipients, "order_submitted",
+        [order.id, order.customer.name, summary],
+        f"[AG Grow] New order #{order.id} from {order.customer.name} — {summary}. Please review.",
+        order.id,
     )
 
 
@@ -138,10 +113,13 @@ def fan_out_ho_forwarded_to_admin(db: Session, order: Order, ho_actor: User) -> 
             f"<p>Please review and forward to the factory.</p>"
         ),
     )
-    _send_mobile_bg(
-        recipients,
+    summary = _order_summary(order, "ho_qty")
+    queue_alert(
+        db, recipients, "order_ho_forwarded",
+        [order.id, order.customer.name, ho_actor.name, summary],
         f"[AG Grow] Order #{order.id} from {order.customer.name} forwarded by {ho_actor.name} (HO) — "
-        f"{_order_summary(order, 'ho_qty')}. Please review.",
+        f"{summary}. Please review.",
+        order.id,
     )
 
 
@@ -160,10 +138,13 @@ def fan_out_forwarded(db: Session, order: Order, admin_actor: User) -> None:
             f"<p>Please respond with item availability.</p>"
         ),
     )
-    _send_mobile_bg(
-        recipients,
+    summary = _order_summary(order, "ho_qty")
+    queue_alert(
+        db, recipients, "order_admin_forwarded",
+        [order.id, order.customer.name, admin_actor.name, summary],
         f"[AG Grow] Order #{order.id} from {order.customer.name} forwarded by {admin_actor.name} (Admin) — "
-        f"{_order_summary(order, 'ho_qty')}. Please respond with availability.",
+        f"{summary}. Please respond with availability.",
+        order.id,
     )
 
 
@@ -185,10 +166,13 @@ def fan_out_factory_responded(db: Session, order: Order) -> None:
             f"<p>Please log in to review item availability and the factory note.</p>"
         ),
     )
-    _send_mobile_bg(
-        all_ops,
+    ops_summary = _order_summary(order, "ho_qty")
+    queue_alert(
+        db, all_ops, "order_factory_responded",
+        [order.id, order.customer.name, ops_summary],
         f"[AG Grow] Factory responded to order #{order.id} from {order.customer.name} — "
-        f"{_order_summary(order, 'ho_qty')}. Log in to review.",
+        f"{ops_summary}. Log in to review.",
+        order.id,
     )
 
     customer_message = f"Your order #{order.id} has been processed and completed."
@@ -201,10 +185,12 @@ def fan_out_factory_responded(db: Session, order: Order) -> None:
             f"<p>Your order <b>#{order.id}</b> has been completed. Please log in to view the status.</p>"
         ),
     )
-    _send_mobile_bg(
-        customer_recipients,
-        f"[AG Grow] Your order #{order.id} ({_order_summary(order, 'customer_qty')}) "
-        f"has been completed. Log in to view details.",
+    cust_summary = _order_summary(order, "customer_qty")
+    queue_alert(
+        db, customer_recipients, "order_completed_customer",
+        [order.id, cust_summary],
+        f"[AG Grow] Your order #{order.id} ({cust_summary}) has been completed. Log in to view details.",
+        order.id,
     )
 
 
@@ -229,10 +215,12 @@ def fan_out_ho_rejected(db: Session, order: Order) -> None:
             f"<p>Please log in to view the note.</p>"
         ),
     )
-    _send_mobile_bg(
-        customer_recipients,
-        f"[AG Grow] Your order #{order.id} ({_order_summary(order, 'customer_qty')}) "
-        f"was rejected by Head Office. Log in for details.",
+    rej_summary = _order_summary(order, "customer_qty")
+    queue_alert(
+        db, customer_recipients, "order_rejected",
+        [order.id, order.customer.name, rej_summary, "Head Office"],
+        f"[AG Grow] Your order #{order.id} ({rej_summary}) was rejected by Head Office. Log in for details.",
+        order.id,
     )
     _send_emails_bg(
         admin_recipients,
@@ -243,10 +231,11 @@ def fan_out_ho_rejected(db: Session, order: Order) -> None:
             f"<p>Please log in to view details.</p>"
         ),
     )
-    _send_mobile_bg(
-        admin_recipients,
-        f"[AG Grow] Order #{order.id} from {order.customer.name} "
-        f"({_order_summary(order, 'customer_qty')}) rejected by Head Office.",
+    queue_alert(
+        db, admin_recipients, "order_rejected",
+        [order.id, order.customer.name, rej_summary, "Head Office"],
+        f"[AG Grow] Order #{order.id} from {order.customer.name} ({rej_summary}) rejected by Head Office.",
+        order.id,
     )
 
 
@@ -271,10 +260,12 @@ def fan_out_admin_rejected(db: Session, order: Order) -> None:
             f"<p>Please log in to view the note.</p>"
         ),
     )
-    _send_mobile_bg(
-        customer_recipients,
-        f"[AG Grow] Your order #{order.id} ({_order_summary(order, 'customer_qty')}) "
-        f"was rejected by Admin. Log in for details.",
+    rej_summary = _order_summary(order, "customer_qty")
+    queue_alert(
+        db, customer_recipients, "order_rejected",
+        [order.id, order.customer.name, rej_summary, "Admin"],
+        f"[AG Grow] Your order #{order.id} ({rej_summary}) was rejected by Admin. Log in for details.",
+        order.id,
     )
     _send_emails_bg(
         ho_recipients,
@@ -285,8 +276,9 @@ def fan_out_admin_rejected(db: Session, order: Order) -> None:
             f"<p>Please log in to view details.</p>"
         ),
     )
-    _send_mobile_bg(
-        ho_recipients,
-        f"[AG Grow] Order #{order.id} from {order.customer.name} "
-        f"({_order_summary(order, 'customer_qty')}) rejected by Admin.",
+    queue_alert(
+        db, ho_recipients, "order_rejected",
+        [order.id, order.customer.name, rej_summary, "Admin"],
+        f"[AG Grow] Order #{order.id} from {order.customer.name} ({rej_summary}) rejected by Admin.",
+        order.id,
     )

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 
-from app.api import auth, catalog, notifications, orders, users
+from app.api import auth, catalog, notifications, orders, users, webhooks
 from app.core.config import Settings, get_settings
 from app.core.db import SessionLocal
 from app.db.seed import seed_from_excel
@@ -70,19 +70,19 @@ app.add_middleware(
 
 @app.get("/health")
 def health() -> dict:
-    if settings.WHATSAPP_ENABLED:
-        active_mobile_channel = "whatsapp"
-    elif settings.SMS_ENABLED:
-        active_mobile_channel = "sms"
-    else:
-        active_mobile_channel = "none"
+    channels = [c for c, on in (("whatsapp", settings.WHATSAPP_ENABLED), ("sms", settings.SMS_ENABLED)) if on]
     return {
         "status": "ok",
         "notifications": {
             "email_enabled": settings.MAIL_ENABLED,
             "sms_enabled": settings.SMS_ENABLED,
             "whatsapp_enabled": settings.WHATSAPP_ENABLED,
-            "active_mobile_channel": active_mobile_channel,
+            "whatsapp_provider": settings.WHATSAPP_PROVIDER,
+            "active_mobile_channels": channels,
+            "mobile_alert_events": sorted(settings.mobile_alert_events),
+            "meta_credentials_present": bool(settings.META_WA_ACCESS_TOKEN and settings.META_WA_PHONE_NUMBER_ID),
+            "meta_hello_world_test_mode": settings.META_WA_USE_HELLO_WORLD,
+            "meta_webhook_configured": bool(settings.META_WA_WEBHOOK_VERIFY_TOKEN),
             "twilio_credentials_present": bool(
                 settings.TWILIO_ACCOUNT_SID and settings.TWILIO_AUTH_TOKEN
             ),
@@ -97,3 +97,4 @@ app.include_router(users.router)
 app.include_router(catalog.router)
 app.include_router(orders.router)
 app.include_router(notifications.router)
+app.include_router(webhooks.router)

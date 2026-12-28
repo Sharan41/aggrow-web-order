@@ -47,3 +47,16 @@ def send_sms(numbers: Iterable[str], body: str) -> None:
             client.messages.create(body=body, from_=from_number, to=number)
         except Exception:
             logger.exception("Failed sending SMS to %s", number)
+
+
+def send_sms_one(number: str, body: str) -> tuple[bool, str | None, str | None]:
+    """Send one SMS via Twilio to an E.164 number. Returns (ok, message_sid, error)."""
+    client = _get_client()
+    if client is None:
+        return False, None, "SMS not configured"
+    try:
+        msg = client.messages.create(body=body, from_=_settings.TWILIO_FROM_NUMBER, to=number)
+        return True, getattr(msg, "sid", None), None
+    except Exception as exc:
+        logger.exception("Failed sending SMS to %s", number)
+        return False, None, str(exc)[:500]

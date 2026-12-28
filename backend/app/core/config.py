@@ -27,8 +27,31 @@ class Settings(BaseSettings):
     MAIL_STARTTLS: bool = True
     MAIL_SSL_TLS: bool = False
 
+    # --- Mobile alerts -------------------------------------------------------
+    # Each enabled channel is used independently (WhatsApp and SMS can both be on).
     SMS_ENABLED: bool = False
     WHATSAPP_ENABLED: bool = False
+    # "meta" = WhatsApp Cloud API directly (approved templates, recommended)
+    # "twilio" = Twilio WhatsApp (free-text body; sandbox / legacy)
+    WHATSAPP_PROVIDER: str = "meta"
+    # Comma-separated workflow events that trigger a WhatsApp/SMS alert.
+    # Available: order_submitted, order_ho_forwarded, order_admin_forwarded,
+    #            order_factory_responded, order_completed_customer, order_rejected
+    MOBILE_ALERT_EVENTS: str = "order_submitted,order_ho_forwarded,order_admin_forwarded"
+
+    # Meta WhatsApp Cloud API (WHATSAPP_PROVIDER=meta)
+    META_WA_ACCESS_TOKEN: str = ""  # permanent System User token in production
+    META_WA_PHONE_NUMBER_ID: str = ""  # "Phone number ID" from WhatsApp > API Setup
+    META_WA_API_VERSION: str = "v25.0"
+    META_WA_TEMPLATE_LANG: str = "en"
+    # When true every alert uses Meta's pre-approved "hello_world" template
+    # (handy for a first smoke test on the free test number before our own
+    # templates are approved).
+    META_WA_USE_HELLO_WORLD: bool = False
+    # Delivery-status webhook (WhatsApp > Configuration > Webhook)
+    META_WA_WEBHOOK_VERIFY_TOKEN: str = ""
+    META_WA_APP_SECRET: str = ""  # App settings > Basic > App secret (signature check)
+
     TWILIO_ACCOUNT_SID: str = ""
     TWILIO_AUTH_TOKEN: str = ""
     TWILIO_FROM_NUMBER: str = ""
@@ -36,6 +59,10 @@ class Settings(BaseSettings):
 
     CATALOG_EXCEL_PATH: str = "../AG - ORDER FORM excel.xlsx"
     SULFAG_CATALOG_EXCEL_PATH: str = "../2026.05 PRODUCTS LIST (SP).xlsx"
+
+    @property
+    def mobile_alert_events(self) -> set[str]:
+        return {e.strip() for e in self.MOBILE_ALERT_EVENTS.split(",") if e.strip()}
 
 
 @lru_cache

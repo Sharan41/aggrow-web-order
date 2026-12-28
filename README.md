@@ -12,7 +12,7 @@ workflow, and sends in-app + email notifications on every handoff.
 | Backend    | FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, Passlib/bcrypt, JWT, fastapi-mail |
 | Frontend   | React 18 + TypeScript, Vite, Tailwind, TanStack Query, React Router         |
 | Auth       | Email + password → JWT access + refresh. Role enum: CUSTOMER / HEAD_OFFICE / FACTORY. The auth layer is isolated (`app/core/security.py`) so Google / Microsoft SSO can plug in later without touching routes. |
-| Notifications | Stored in `notifications` table + polled by frontend bell + async SMTP via `fastapi-mail` (toggle `MAIL_ENABLED`) |
+| Notifications | Stored in `notifications` table + polled by frontend bell + async SMTP via `fastapi-mail` (toggle `MAIL_ENABLED`) + WhatsApp via Meta Cloud API templates (toggle `WHATSAPP_ENABLED`, see [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md)) |
 
 ### Workflow state machine
 
@@ -56,6 +56,15 @@ categories
 Factory only ever sees rows/columns where `ho_qty > 0`, exactly as specified
 (the UI filters rows and columns; the backend also enforces it in
 `factory_respond`).
+
+## WhatsApp alerts
+
+Order steps can send WhatsApp alerts through Meta's WhatsApp Cloud API using
+approved message templates. Alerts are sent after the change is saved, logged
+in `outbound_messages` (`GET /notifications/delivery-log`, Admin / Head Office),
+and updated to delivered / read / failed by the Meta webhook (`/webhooks/whatsapp`).
+Setup, testing with Meta's free test number, template texts and go-live steps:
+**[docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md)**.
 
 ## Local setup (no Docker)
 

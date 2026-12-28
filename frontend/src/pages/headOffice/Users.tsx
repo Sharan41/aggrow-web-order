@@ -393,6 +393,7 @@ function EditUserModal({
   const [role, setRole] = useState<UserRole>(user.role);
   const [branchId, setBranchId] = useState<number | "">(user.branch_id ?? "");
   const [formError, setFormError] = useState<string | null>(null);
+  const isAdmin = user.role === "ADMIN";
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
@@ -413,8 +414,13 @@ function EditUserModal({
                 name: name.trim(),
                 mobile_number: mobile.trim() || null,
                 password: password.trim() || null,
-                role,
-                branch_id: role === "CUSTOMER" && branchId !== "" ? Number(branchId) : null,
+                // Admins keep their role; only send role/location for other users
+                ...(isAdmin
+                  ? {}
+                  : {
+                      role,
+                      branch_id: role === "CUSTOMER" && branchId !== "" ? Number(branchId) : null,
+                    }),
               });
             } catch (err) {
               setFormError(getApiErrorMessage(err));
@@ -463,6 +469,7 @@ function EditUserModal({
             <input
               className="input text-sm w-full"
               type="password"
+              autoComplete="new-password"
               placeholder="Enter new password..."
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -470,13 +477,17 @@ function EditUserModal({
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
-            <select className="input text-sm w-full" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
-              <option value="CUSTOMER">Customer</option>
-              <option value="HEAD_OFFICE">Head Office</option>
-              <option value="FACTORY">Factory</option>
-            </select>
+            {isAdmin ? (
+              <div className="input text-sm w-full bg-slate-50 text-slate-600">Admin (cannot be changed here)</div>
+            ) : (
+              <select className="input text-sm w-full" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
+                <option value="CUSTOMER">Customer</option>
+                <option value="HEAD_OFFICE">Head Office</option>
+                <option value="FACTORY">Factory</option>
+              </select>
+            )}
           </div>
-          {role === "CUSTOMER" && (
+          {!isAdmin && role === "CUSTOMER" && (
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Location</label>
               <select
