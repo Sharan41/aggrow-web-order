@@ -104,11 +104,19 @@ def update_user(
         raise HTTPException(status_code=404, detail="User not found")
     data = body.model_dump(exclude_unset=True)
 
-    if data.get("role") == UserRole.ADMIN:
-        raise HTTPException(
-            status_code=403,
-            detail="Admin role cannot be assigned via API. Use bootstrap_admin.",
-        )
+    if "role" in data:
+        if data["role"] == user.role:
+            data.pop("role")  # unchanged (e.g. editing an Admin's mobile number)
+        elif data["role"] == UserRole.ADMIN:
+            raise HTTPException(
+                status_code=403,
+                detail="Admin role cannot be assigned via API. Use bootstrap_admin.",
+            )
+        elif user.role == UserRole.ADMIN:
+            raise HTTPException(
+                status_code=403,
+                detail="An Admin user's role cannot be changed via API.",
+            )
 
     if "email" in data and data["email"]:
         existing = db.execute(select(User).where(User.email == data["email"], User.id != user_id)).scalar_one_or_none()
