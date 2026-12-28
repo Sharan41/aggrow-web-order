@@ -6,6 +6,9 @@ from pathlib import Path
 os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/test.db"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["MAIL_ENABLED"] = "false"
+# Keep the app from auto-seeding the real Excel catalogs during tests
+os.environ["CATALOG_EXCEL_PATH"] = "/nonexistent/ag.xlsx"
+os.environ["SULFAG_CATALOG_EXCEL_PATH"] = "/nonexistent/sulfag.xlsx"
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))

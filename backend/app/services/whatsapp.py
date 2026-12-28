@@ -78,3 +78,21 @@ def send_whatsapp(numbers: Iterable[str], body: str) -> None:
             client.messages.create(body=body, from_=from_number, to=address)
         except Exception:
             logger.exception("Failed sending WhatsApp to %s", address)
+
+
+def send_whatsapp_one(number: str, body: str) -> tuple[bool, str | None, str | None]:
+    """Send one WhatsApp via Twilio. Returns (ok, message_sid, error)."""
+    address = _normalize_whatsapp_address(number)
+    if not address:
+        return False, None, "invalid number"
+    client = _get_client()
+    if client is None:
+        return False, None, "Twilio WhatsApp not configured"
+    try:
+        msg = client.messages.create(
+            body=body, from_=_normalize_whatsapp_from(_settings.TWILIO_WHATSAPP_FROM), to=address
+        )
+        return True, getattr(msg, "sid", None), None
+    except Exception as exc:
+        logger.exception("Failed sending WhatsApp to %s", address)
+        return False, None, str(exc)[:500]

@@ -5,9 +5,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.core.deps import get_current_user
-from app.models import Notification, User
-from app.schemas.notification import NotificationRead, UnreadCount
+from app.core.deps import get_current_user, require_role
+from app.models import Notification, OutboundMessage, User, UserRole
+from app.schemas.notification import NotificationRead, OutboundMessageRead, UnreadCount
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -65,3 +65,31 @@ def mark_all_read(
         Notification.user_id == user.id, Notification.read_at.is_(None)
     ).update({Notification.read_at: datetime.now(timezone.utc)}, synchronize_session=False)
     db.commit()
+
+
+# --- WhatsApp / SMS delivery log (Admin & Head Office) -----------------------
+
+
+@router.get("/delivery-log", response_model=list[OutboundMessageRead])
+def delivery_log(
+    order_id: int | None = Query(None),
+    status_filter: str | None = Query(None, alias="status"),
+    limit: int = Query(100, le=500),
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.HEAD_OFFICE)),
+) -> list[OutboundMessageRead]:
+    """Latest WhatsApp / SMS alerts with their delivery status."""
+    q = select(OutboundMessage)
+    if order_id is not None:
+        q = q.where(OutboundMessage.order_id == order_id)
+    if status_filter:
+        q = q.where(OutboundMessage.status == status_filter)
+    q = q.order_by(OutboundMessage.id.desc()).limit(limit)
+    rows = db.execute(q).scalars().all()
+    users = {u.id: u.name for u in db.execute(select(User)).scalars()} if rows else {}
+    out = []
+    for r in rows:
+        item = OutboundMessageRead.model_validate(r)
+        item.user_name = users.get(r.user_id)
+        out.append(item)
+    return out
