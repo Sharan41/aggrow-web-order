@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     # Meta WhatsApp Cloud API (WHATSAPP_PROVIDER=meta)
     META_WA_ACCESS_TOKEN: str = ""  # permanent System User token in production
     META_WA_PHONE_NUMBER_ID: str = ""  # "Phone number ID" from WhatsApp > API Setup
-    META_WA_API_VERSION: str = "v23.0"
+    META_WA_API_VERSION: str = "v25.0"
     META_WA_TEMPLATE_LANG: str = "en"
     # When true every alert uses Meta's pre-approved "hello_world" template
     # (handy for a first smoke test on the free test number before our own

@@ -120,7 +120,7 @@ def _configure_meta(monkeypatch):
     s = get_settings()
     monkeypatch.setattr(s, "META_WA_ACCESS_TOKEN", "tok")
     monkeypatch.setattr(s, "META_WA_PHONE_NUMBER_ID", "555")
-    monkeypatch.setattr(s, "META_WA_API_VERSION", "v23.0")
+    monkeypatch.setattr(s, "META_WA_API_VERSION", "v25.0")
     monkeypatch.setattr(s, "META_WA_USE_HELLO_WORLD", False)
 
 
@@ -137,7 +137,7 @@ def test_send_template_success(monkeypatch):
     with httpx.Client(transport=httpx.MockTransport(handler)) as c:
         res = meta_whatsapp.send_template("919876543210", "order_new_for_review", ["1", "B", "S"], client=c)
     assert res.ok and res.message_id == "wamid.ABC"
-    assert seen["url"] == "https://graph.facebook.com/v23.0/555/messages"
+    assert seen["url"] == "https://graph.facebook.com/v25.0/555/messages"
     assert seen["auth"] == "Bearer tok"
     assert seen["body"]["to"] == "919876543210"
 
